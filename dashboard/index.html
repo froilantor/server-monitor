@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitor de Servidores — Dashboard</title>
+  <meta name="description" content="Dashboard de monitoreo en tiempo real para servidores on-premises de sucursales" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════
+     NAVBAR
+══════════════════════════════════════════════════════ -->
+<nav class="navbar">
+  <div class="nav-logo">
+    <div class="nav-logo-icon">🖥️</div>
+    <span>Monitor de Servidores</span>
+  </div>
+
+  <div class="nav-stats">
+    <div class="stat-chip total">
+      <span class="label">Total</span>
+      <span id="stat-total">—</span>
+    </div>
+    <div class="stat-chip online">
+      <span class="label">En línea</span>
+      <span id="stat-online">—</span>
+    </div>
+    <div class="stat-chip warning">
+      <span class="label">Advertencia</span>
+      <span id="stat-warning">—</span>
+    </div>
+    <div class="stat-chip critical">
+      <span class="label">Crítico</span>
+      <span id="stat-critical">—</span>
+    </div>
+    <div class="stat-chip offline">
+      <span class="label">Sin conexión</span>
+      <span id="stat-offline">—</span>
+    </div>
+  </div>
+
+  <div class="nav-right">
+    <div class="conn-indicator">
+      <div class="conn-dot" id="conn-dot"></div>
+      <span id="conn-text">Conectando...</span>
+    </div>
+    <span class="last-update-text" id="last-update"></span>
+    <button class="nav-btn" id="btn-thresholds">
+      ⚙️ Umbrales
+    </button>
+    <button class="nav-btn" id="btn-settings">
+      🔌 Conexión
+    </button>
+  </div>
+</nav>
+
+<!-- ══════════════════════════════════════════════════════
+     LAYOUT
+══════════════════════════════════════════════════════ -->
+<div class="app-layout">
+
+  <!-- ── SIDEBAR ──────────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input
+          type="text"
+          id="search-input"
+          placeholder="Buscar sucursal..."
+          autocomplete="off"
+        />
+      </div>
+      <div class="sort-row">
+        <select id="sort-select">
+          <option value="name">Ordenar por nombre</option>
+          <option value="status">Ordenar por estado</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="sidebar-section-title">Sucursales</div>
+    <div class="sidebar-branch-list" id="sidebar-branch-list">
+      <div class="alert-empty">Cargando...</div>
+    </div>
+
+    <!-- Alertas recientes -->
+    <div class="sidebar-section-title">Alertas recientes</div>
+    <div class="alert-panel" id="alert-list">
+      <div class="alert-empty">Sin alertas ✓</div>
+    </div>
+  </aside>
+
+  <!-- ── MAIN CONTENT ──────────────────────────────────── -->
+  <main class="main-content">
+    <div class="content-header">
+      <div>
+        <h1 class="content-title">Dashboard de Sucursales</h1>
+        <p class="content-subtitle">Monitoreo en tiempo real · Actualización cada 30 segundos</p>
+      </div>
+    </div>
+
+    <div class="branch-grid" id="branch-grid">
+      <div class="empty-state">
+        <div class="empty-icon">📡</div>
+        <p>Conectando al backend de monitoreo...</p>
+        <p style="font-size:.75rem;margin-top:8px;opacity:.6;">
+          Asegúrate de que el backend esté corriendo y configura la URL en "Conexión"
+        </p>
+      </div>
+    </div>
+  </main>
+
+</div><!-- /app-layout -->
+
+
+<!-- ══════════════════════════════════════════════════════
+     MODAL — DETALLE DE SUCURSAL
+══════════════════════════════════════════════════════ -->
+<div class="modal-backdrop" id="modal-backdrop"></div>
+
+<aside class="detail-modal" id="detail-modal">
+  <div class="modal-header">
+    <div class="modal-title-group">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">
+        <h2 id="modal-branch-name">Sucursal</h2>
+        <span class="status-badge ok" id="modal-branch-status">En línea</span>
+      </div>
+      <div class="modal-meta">
+        <span class="meta-chip" id="modal-branch-id">—</span>
+        <span class="meta-chip">📍 <span id="modal-branch-location">—</span></span>
+        <span class="meta-chip">💻 <span id="modal-branch-hostname">—</span></span>
+        <span class="meta-chip">⏱ <span id="modal-uptime">—</span></span>
+      </div>
+    </div>
+    <button class="modal-close" id="modal-close" aria-label="Cerrar">✕</button>
+  </div>
+
+  <!-- Métricas principales -->
+  <div class="modal-grid-4">
+    <div class="modal-metric-card">
+      <div class="m-label">CPU</div>
+      <div class="m-value" id="modal-cpu" style="color:var(--info)">—</div>
+    </div>
+    <div class="modal-metric-card">
+      <div class="m-label">RAM</div>
+      <div class="m-value" id="modal-ram" style="color:var(--ok)">—</div>
+    </div>
+    <div class="modal-metric-card">
+      <div class="m-label">Disco</div>
+      <div class="m-value" id="modal-disk" style="color:var(--warning)">—</div>
+    </div>
+    <div class="modal-metric-card">
+      <div class="m-label">Latencia</div>
+      <div class="m-value" id="modal-latency" style="color:var(--ok)">—</div>
+    </div>
+  </div>
+
+  <!-- Estado de aplicaciones -->
+  <div class="modal-app-section">
+    <div class="app-status-card">
+      <div class="as-label">💳 Sistema de Facturación (JAR)</div>
+      <div class="as-value" id="modal-billing">—</div>
+    </div>
+    <div class="app-status-card">
+      <div class="as-label">💾 Backup de Base de Datos</div>
+      <div class="as-value" id="modal-backup">—</div>
+    </div>
+  </div>
+
+  <!-- Gráfica histórica -->
+  <div class="chart-section">
+    <div class="chart-controls">
+      <h3>Historial</h3>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <select id="modal-metric-select">
+          <option value="cpu_percent">CPU</option>
+          <option value="ram_percent">RAM</option>
+          <option value="disk_percent">Disco</option>
+          <option value="latency_ms">Latencia</option>
+        </select>
+        <select id="modal-hours-select">
+          <option value="1">1 hora</option>
+          <option value="6">6 horas</option>
+          <option value="24" selected>24 horas</option>
+          <option value="72">3 días</option>
+          <option value="168">7 días</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="chart-wrap">
+      <div class="chart-loader" id="modal-chart-loader">
+        <div class="spinner"></div> Cargando datos...
+      </div>
+      <canvas id="detail-chart-canvas" height="220"></canvas>
+    </div>
+  </div>
+</aside>
+
+
+<!-- ══════════════════════════════════════════════════════
+     PANEL — CONFIGURACIÓN DE UMBRALES
+══════════════════════════════════════════════════════ -->
+<div class="panel-backdrop open" id="threshold-backdrop" style="display:none"
+     onclick="closeThresholdPanel()"></div>
+
+<aside class="slide-panel" id="threshold-panel">
+  <div class="panel-header">
+    <h2>⚙️ Configurar Umbrales de Alerta</h2>
+    <button class="panel-close" id="threshold-close" onclick="closeThresholdPanel()">✕</button>
+  </div>
+
+  <p style="font-size:.8rem;color:var(--text-muted);margin-bottom:20px;line-height:1.6;">
+    Define los umbrales globales. Cuando una métrica supere el valor de
+    <strong>Advertencia</strong> o <strong>Crítico</strong>, se enviará una notificación
+    al equipo de soporte por correo electrónico.
+  </p>
+
+  <form id="threshold-form">
+
+    <div class="threshold-group">
+      <div class="threshold-group-label">🔵 Uso de CPU</div>
+      <div class="form-row">
+        <div class="form-group" style="margin-bottom:0">
+          <label class="form-label" for="thresh-warn-cpu_percent">⚠ Advertencia (%)</label>
+          <input class="form-input" type="number" id="thresh-warn-cpu_percent"
+                 min="1" max="99" step="1" placeholder="80" />
+        </div>
+        <div class="form-group" style="margin-bottom:0">
+          <label class="form-label" for="thresh-crit-cpu_percent">🔴 Crítico (%)</label>
+          <input class="form-input" type="number" id="thresh-crit-cpu_percent"
+                 min="1" max="99" step="1" placeholder="95" />
+        </div>
+      </div>
+    </div>
+
+    <div class="threshold-group">
+      <div class="threshold-group-label">🟢 Uso de RAM</div>
+      <div class="form-row">
+        <div class="form-group" style="margin-bottom:0">
+          <label class="form-label" for="thresh-warn-ram_percent">⚠ Advertencia (%)</label>
+          <input class="form-input" type="number" id="thresh-warn-ram_percent"
+                 min="1" max="99" step="1" placeholder="80" />
+        </div>
+        <div class="form-group" style="margin-bottom:0">
+          <label class="form-label" for="thresh-crit-ram_percent">🔴 Crítico (%)</label>
+          <input class="form-input" type="number" id="thresh-crit-ram_percent"
+                 min="1" max="99" step="1" placeholder="93" />
+        </div>
+      </div>
+    </div>
+
+    <div class="threshold-group">
+      <div class="threshold-group-label">🟡 Uso de Disco</div>
+      <div class="form-row">
+        <div class="form-group" style="margin-bottom:0">
+          <label class="form-label" for="thresh-warn-disk_percent">⚠ Advertencia (%)</label>
+          <input class="form-input" type="number" id="thresh-warn-disk_percent"
+                 min="1" max="99" step="1" placeholder="80" />
+        </div>
+        <div class="form-group" style="margin-bottom:0">
+          <label class="form-label" for="thresh-crit-disk_percent">🔴 Crítico (%)</label>
+          <input class="form-input" type="number" id="thresh-crit-disk_percent"
+                 min="1" max="99" step="1" placeholder="93" />
+        </div>
+      </div>
+    </div>
+
+    <div class="threshold-group">
+      <div class="threshold-group-label">🌐 Latencia de Red</div>
+      <div class="form-row">
+        <div class="form-group" style="margin-bottom:0">
+          <label class="form-label" for="thresh-warn-latency_ms">⚠ Advertencia (ms)</label>
+          <input class="form-input" type="number" id="thresh-warn-latency_ms"
+                 min="1" max="9999" step="1" placeholder="150" />
+        </div>
+        <div class="form-group" style="margin-bottom:0">
+          <label class="form-label" for="thresh-crit-latency_ms">🔴 Crítico (ms)</label>
+          <input class="form-input" type="number" id="thresh-crit-latency_ms"
+                 min="1" max="9999" step="1" placeholder="500" />
+        </div>
+      </div>
+    </div>
+
+    <p class="form-hint" style="margin-bottom:16px;">
+      💡 Los cambios se aplican globalmente a todas las sucursales. La evaluación ocurre en cada ciclo de 30s.
+    </p>
+
+    <button type="submit" class="btn-primary" id="save-thresholds-btn">
+      💾 Guardar Cambios
+    </button>
+  </form>
+</aside>
+
+
+<!-- ══════════════════════════════════════════════════════
+     PANEL — CONFIGURACIÓN DE CONEXIÓN
+══════════════════════════════════════════════════════ -->
+<div class="panel-backdrop" id="settings-backdrop" style="display:none"
+     onclick="closeSettingsPanel()"></div>
+
+<aside class="slide-panel" id="settings-panel">
+  <div class="panel-header">
+    <h2>🔌 Configuración de Conexión</h2>
+    <button class="panel-close" id="settings-close" onclick="closeSettingsPanel()">✕</button>
+  </div>
+
+  <form id="settings-form">
+    <div class="form-group">
+      <label class="form-label" for="settings-backend-url">URL del Backend</label>
+      <input class="form-input" type="url" id="settings-backend-url"
+             placeholder="http://192.168.0.10:3000"
+             autocomplete="off" />
+      <p class="form-hint">IP o dominio del servidor Node.js en la red interna / VPN.</p>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="settings-auth-token">Token de Autenticación (para guardar umbrales)</label>
+      <input class="form-input" type="password" id="settings-auth-token"
+             placeholder="Token de la variable AGENT_TOKEN"
+             autocomplete="off" />
+      <p class="form-hint">Mismo valor configurado en el archivo <code>.env</code> del backend.</p>
+    </div>
+
+    <hr class="settings-divider" />
+
+    <p style="font-size:.78rem;color:var(--text-muted);margin-bottom:16px;line-height:1.6;">
+      La configuración se guarda en <strong>localStorage</strong> del navegador.
+      El dashboard consulta el backend cada 30 segundos automáticamente.
+    </p>
+
+    <button type="submit" class="btn-primary">
+      ✓ Guardar y Reconectar
+    </button>
+  </form>
+</aside>
+
+
+<!-- ══════════════════════════════════════════════════════
+     TOAST NOTIFICATIONS
+══════════════════════════════════════════════════════ -->
+<div class="toast-container" id="toast-container"></div>
+
+
+<!-- ══════════════════════════════════════════════════════
+     SCRIPTS
+══════════════════════════════════════════════════════ -->
+<!-- Socket.io Client -->
+<script src="/socket.io/socket.io.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/app.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,61 @@
+# Pipeline de CI/CD para Monitor de Sucursales
+trigger:
+- main
+
+pool:
+  # Usamos tu agente privado ya existente
+  name: 'Default' 
+
+variables:
+  # Nombre de tu Web App en Azure
+  webAppName: 'sucursales-monitor'
+  # Conexión de servicio de Azure (Debes crearla en Project Settings -> Service Connections)
+  azureServiceConnection: 'Azure-Service-Connection'
+
+stages:
+- stage: Build
+  displayName: 'Fase de Construcción'
+  jobs:
+  - job: BuildJob
+    steps:
+    - task: NodeTool@0
+      inputs:
+        versionSpec: '18.x'
+      displayName: 'Instalar Node.js'
+
+    - script: |
+        npm install
+      displayName: 'Instalar dependencias'
+
+    - task: ArchiveFiles@2
+      displayName: 'Empaquetar archivos'
+      inputs:
+        rootFolderOrFile: '$(Build.SourcesDirectory)'
+        includeRootFolder: false
+        archiveType: 'zip'
+        archiveFile: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
+
+    - task: PublishBuildArtifacts@1
+      displayName: 'Publicar Artefacto'
+      inputs:
+        PathtoPublish: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
+        ArtifactName: 'drop'
+
+- stage: Deploy
+  displayName: 'Fase de Despliegue'
+  dependsOn: Build
+  condition: succeeded()
+  jobs:
+  - deployment: DeployJob
+    environment: 'Production'
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - task: AzureWebApp@1
+            displayName: 'Desplegar a Azure Web App'
+            inputs:
+              azureSubscription: '$(azureServiceConnection)'
+              appName: '$(webAppName)'
+              package: '$(Pipeline.Workspace)/drop/$(Build.Id).zip'
+              deploymentMethod: 'zipDeploy'
